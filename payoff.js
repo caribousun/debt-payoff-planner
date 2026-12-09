@@ -116,6 +116,60 @@
     };
   }
 
+  function monthsBetween(a, b) { // whole months from a to b, both 'YYYY-MM'
+    var pa = a.split('-'), pb = b.split('-');
+    return (parseInt(pb[0], 10) * 12 + parseInt(pb[1], 10)) -
+           (parseInt(pa[0], 10) * 12 + parseInt(pa[1], 10));
+  }
+
+  /* Anchored check-in verdict.
+     baseline = { startMonth, method, extraCents,
+                  debts: [{id, balanceCents, apr, minCents}] } — a snapshot
+     of the plan exactly as it stood at plan start. The verdict re-runs
+     the simulation from THAT snapshot (never from current, post-check-in
+     balances — re-basing was Fermi defect 4b: it pushed the comparison
+     one payment too far along and read an on-plan user as "behind").
+     The check-in for month M is compared with the baseline schedule's
+     end-of-month total for M, where M is indexed by whole months elapsed
+     since the baseline start (month 1 = the start month itself).
+     actualCents sums the balances recorded at the check-in over the
+     BASELINE debt ids only: a baseline debt missing from the check-in
+     (paid off / archived) counts as 0, and a debt added after plan start
+     does not move the target. If the check-in carries no per-debt
+     balances (legacy records), its recorded total is used as-is.
+     Returns null when there is no usable baseline; otherwise
+     { status: 'before' | 'notprojected' | 'onplan' | 'ahead' | 'behind',
+       monthIndex, plannedCents, actualCents, deltaCents }
+     with deltaCents = planned - actual (positive = ahead of plan). */
+  function checkinVerdict(baseline, month, balancesById, totalCents, preSim) {
+    if (!baseline || !Array.isArray(baseline.debts) || baseline.debts.length === 0 ||
+        !/^\d{4}-\d{2}$/.test(baseline.startMonth || '') ||
+        !/^\d{4}-\d{2}$/.test(month || '')) return null;
+    var n = monthsBetween(baseline.startMonth, month) + 1;
+    if (n < 1) {
+      return { status: 'before', monthIndex: n, plannedCents: null, actualCents: null, deltaCents: null };
+    }
+    var sim = preSim || simulate(baseline.debts, { method: baseline.method, extraCents: baseline.extraCents });
+    if (!sim.paidOff) {
+      return { status: 'notprojected', monthIndex: n, plannedCents: null, actualCents: null, deltaCents: null };
+    }
+    var planned = n <= sim.schedule.length ? sim.schedule[n - 1].balanceCents : 0;
+    var actual;
+    if (balancesById && Object.keys(balancesById).length > 0) {
+      actual = baseline.debts.reduce(function (s, d) {
+        var v = balancesById[d.id];
+        return s + (isFinite(v) ? v | 0 : 0);
+      }, 0);
+    } else {
+      actual = totalCents | 0;
+    }
+    var delta = planned - actual;
+    return {
+      status: delta > 0 ? 'ahead' : (delta < 0 ? 'behind' : 'onplan'),
+      monthIndex: n, plannedCents: planned, actualCents: actual, deltaCents: delta
+    };
+  }
+
   function weightedApr(debts) {
     var bal = 0, w = 0;
     debts.forEach(function (d) {
@@ -142,6 +196,8 @@
   var api = {
     simulate: simulate,
     monthlyInterestCents: monthlyInterestCents,
+    monthsBetween: monthsBetween,
+    checkinVerdict: checkinVerdict,
     weightedApr: weightedApr,
     addMonths: addMonths,
     monthLabel: monthLabel

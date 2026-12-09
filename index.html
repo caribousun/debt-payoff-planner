@@ -29,11 +29,11 @@
 </header>
 
 <nav class="jumpnav" aria-label="Sections">
-  <a href="#dashboard">Dashboard</a>
-  <a href="#debts">My Debts</a>
-  <a href="#plan">Payoff Plan</a>
-  <a href="#checkin">Check-In</a>
-  <a href="#data">Backup</a>
+  <a href="#dashboard"><span class="nav-full">Dashboard</span><span class="nav-short">Home</span></a>
+  <a href="#debts"><span class="nav-full">My Debts</span><span class="nav-short">Debts</span></a>
+  <a href="#plan"><span class="nav-full">Payoff Plan</span><span class="nav-short">Plan</span></a>
+  <a href="#checkin"><span class="nav-full">Check-In</span><span class="nav-short">Check-In</span></a>
+  <a href="#data"><span class="nav-full">Backup</span><span class="nav-short">Backup</span></a>
 </nav>
 
 <main id="main">
@@ -166,7 +166,7 @@
           <thead><tr><th></th><th>Avalanche</th><th>Snowball</th></tr></thead>
           <tbody>
             <tr><th>Months</th><td id="c-av-months">—</td><td id="c-sb-months">—</td></tr>
-            <tr><th>Debt-free</th><td id="c-av-date">—</td><td id="c-sb-date">—</td></tr>
+            <tr><th>Debt&#8209;free</th><td id="c-av-date">—</td><td id="c-sb-date">—</td></tr>
             <tr><th>Total interest</th><td id="c-av-int">—</td><td id="c-sb-int">—</td></tr>
           </tbody>
         </table>
@@ -197,6 +197,8 @@
       </label>
       <button type="button" class="btn btn-primary" id="ci-save">Save check-in &amp; update balances</button>
       <p class="muted">Saving a check-in also updates each debt's balance above, so the forecast stays honest.</p>
+      <p class="muted"><span id="ci-baseline-label"></span> Adding a debt or changing payments later doesn't move that target — restart the plan only if you mean to start over.</p>
+      <button type="button" class="btn btn-ghost" id="ci-restart" hidden>Restart plan from current balances</button>
       <h3 class="subhead">Your check-ins</h3>
       <div id="ci-list"></div>
       <p id="ci-none" class="muted">No check-ins yet.</p>

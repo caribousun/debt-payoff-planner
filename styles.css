@@ -60,6 +60,20 @@ body {
   border-radius: 999px; background: rgba(255,255,255,0.07); white-space: nowrap;
 }
 .jumpnav a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.nav-short { display: none; }
+/* Small phones: abbreviated pills so all five destinations fit (or are
+   one short swipe away), plus a fade at the right edge hinting scroll. */
+@media (max-width: 480px) {
+  .jumpnav { gap: 4px; padding: 8px 10px; }
+  .jumpnav a { padding: 8px 10px; font-size: 0.82rem; }
+  .jumpnav .nav-full { display: none; }
+  .jumpnav .nav-short { display: inline; }
+  .jumpnav::after {
+    content: ''; flex: 0 0 24px; margin-left: -24px;
+    position: sticky; right: 0; pointer-events: none;
+    background: linear-gradient(90deg, rgba(13, 27, 46, 0), var(--navy-900) 85%);
+  }
+}
 
 /* ---------- layout ---------- */
 main { max-width: 1060px; margin: 0 auto; padding: 18px 14px 30px; display: grid; gap: 18px; }
@@ -170,7 +184,9 @@ input[type="text"], input[type="number"], input[type="month"] {
 .seg.active span { color: #a9c6de; }
 .ctl { min-width: 170px; }
 .ctl.grow { flex: 1 1 240px; }
-input[type="range"] { width: 100%; accent-color: var(--green); height: 32px; }
+/* 44px box = 44px hit area; the native track/thumb render centered and
+   visually unchanged. */
+input[type="range"] { width: 100%; accent-color: var(--green); height: 44px; margin: 0; }
 .extra-row { display: flex; align-items: center; gap: 6px; }
 .extra-row input { max-width: 120px; margin-top: 0; }
 .plan-warning {
@@ -188,8 +204,14 @@ input[type="range"] { width: 100%; accent-color: var(--green); height: 32px; }
 .curve-cap { margin: 2px 0 0; }
 .cmp-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; table-layout: fixed; }
 .cmp-table th, .cmp-table td { border: 1px solid var(--line); padding: 9px 12px; text-align: left; overflow-wrap: break-word; }
+.cmp-table th { overflow-wrap: normal; hyphens: none; }
 @media (max-width: 480px) {
   .cmp-table th, .cmp-table td { padding: 7px 8px; font-size: 0.9rem; }
+}
+@media (max-width: 360px) {
+  /* Keep "Avalanche" on one line — no mid-word breaks at 320px. */
+  .cmp-table th, .cmp-table td { padding: 6px; font-size: 0.8rem; }
+  .cmp-table thead th { white-space: nowrap; }
 }
 .cmp-table thead th { background: var(--green-soft); }
 .cmp-table tbody th { background: #f7f9f7; font-weight: 700; }
@@ -216,13 +238,15 @@ input[type="range"] { width: 100%; accent-color: var(--green); height: 32px; }
 .ci-item { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
 .ci-item .ci-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .ahead { color: var(--green-dark); font-weight: 800; }
+.onplan { color: var(--green-dark); font-weight: 800; }
 .behind { color: var(--red); font-weight: 800; }
 
 /* ---------- data ---------- */
 .data-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
 
 .foot { text-align: center; color: var(--muted); font-size: 0.88rem; padding: 10px 16px 34px; }
-.foot a { color: var(--green-dark); }
+/* Padded so the link's hit area is >=44px tall (text itself unchanged). */
+.foot a { color: var(--green-dark); display: inline-block; padding: 14px 8px; }
 
 .toast {
   position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);

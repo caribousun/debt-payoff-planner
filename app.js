@@ -15,7 +15,54 @@
       version: 1,
       debts: [],
       settings: { method: 'avalanche', extraCents: 0, startMonth: currentMonth() },
-      checkins: []
+      checkins: [],
+      planBaseline: null
+    };
+  }
+
+  /* -------- plan baseline (check-in anchor) --------
+     planBaseline snapshots the plan — active debts (balances + terms) and
+     settings — as it stood at plan start. Check-in verdicts are computed
+     against a simulation of THIS snapshot (see Payoff.checkinVerdict),
+     never against a re-run from current balances.
+     Lifecycle (documented behavior):
+     - Setup phase (no check-ins yet): every save re-snapshots, so adding
+       or editing debts while setting up simply refines the plan.
+     - Once the first check-in exists the baseline is FROZEN. Later edits,
+       new debts, archives, and payment changes move the live forecast
+       only; they never silently move the check-in target.
+     - The only way to re-baseline a measured plan is the explicit
+       "Restart plan" action in the Check-In section.
+     - Pre-v2 records have no baseline: normalize() migrates them by
+       snapshotting the record as loaded (best available anchor). */
+  function snapshotFrom(debts, settings) {
+    var act = (debts || []).filter(function (d) { return !d.archived; });
+    if (!act.length) return null;
+    return {
+      startMonth: settings.startMonth,
+      method: settings.method,
+      extraCents: settings.extraCents,
+      debts: act.map(function (d) {
+        return { id: d.id, name: d.name, balanceCents: d.balanceCents, apr: d.apr, minCents: d.minCents };
+      })
+    };
+  }
+  function snapshotBaseline() { return snapshotFrom(record.debts, record.settings); }
+
+  function normalizeBaseline(b, fallback) {
+    if (!b || typeof b !== 'object' || !Array.isArray(b.debts) ||
+        !/^\d{4}-\d{2}$/.test(b.startMonth || '')) return fallback;
+    var debts = b.debts.filter(function (d) {
+      return d && typeof d.id === 'string' && isFinite(d.balanceCents) && isFinite(d.minCents) && isFinite(d.apr);
+    }).map(function (d) {
+      return { id: String(d.id), name: String(d.name || ''), balanceCents: d.balanceCents | 0, apr: +d.apr || 0, minCents: d.minCents | 0 };
+    });
+    if (!debts.length) return fallback;
+    return {
+      startMonth: b.startMonth,
+      method: b.method === 'snowball' ? 'snowball' : 'avalanche',
+      extraCents: Math.max(0, b.extraCents | 0),
+      debts: debts
     };
   }
 
@@ -60,6 +107,9 @@
         balances: (c.balances && typeof c.balances === 'object') ? c.balances : {}
       };
     });
+    // Restore the stored baseline; migrate pre-v2 records (no baseline)
+    // by anchoring to the record as loaded.
+    out.planBaseline = normalizeBaseline(r.planBaseline, snapshotFrom(out.debts, out.settings));
     return out;
   }
 
@@ -82,6 +132,14 @@
 
   function save() {
     var el = document.getElementById('save-status');
+    // Anchor capture: while no check-in exists (setup phase, or a record
+    // whose baseline is missing) keep the baseline snapshot in step with
+    // the plan being built. Once a check-in exists the baseline is frozen
+    // and this is a no-op — saving a check-in must never re-base the plan
+    // to the balances that check-in just recorded.
+    if (!record.planBaseline || record.checkins.length === 0) {
+      record.planBaseline = snapshotBaseline();
+    }
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(record));
       if (el) { el.textContent = 'Saved on this device'; el.classList.remove('warn'); }
@@ -310,22 +368,43 @@
         (d.balanceCents / 100).toFixed(2) + '"></div>';
     }).join('');
 
-    var chosen = sims[record.settings.method];
+    // Verdicts are anchored to the plan baseline (the plan as it stood at
+    // plan start) — simulate the baseline ONCE and judge every check-in
+    // against its scheduled month. The live sims passed in are NOT used
+    // here: they start from today's balances and would re-base the plan.
+    var baseline = record.planBaseline;
+    var bsim = baseline
+      ? Payoff.simulate(baseline.debts, { method: baseline.method, extraCents: baseline.extraCents })
+      : null;
+    var blLabel = $('ci-baseline-label');
+    if (blLabel) {
+      blLabel.textContent = baseline
+        ? 'Verdicts compare each month with your original plan from ' +
+          Payoff.monthLabel(baseline.startMonth) + '.'
+        : '';
+    }
+    var restartBtn = $('ci-restart');
+    if (restartBtn) restartBtn.hidden = !baseline;
+
     var list = record.checkins.slice().sort(function (a, b) {
       return a.month < b.month ? 1 : -1;
     });
     $('ci-none').style.display = list.length ? 'none' : '';
     $('ci-list').innerHTML = list.map(function (c) {
       var verdict = '';
-      var n = monthsDiff(record.settings.startMonth, c.month) + 1;
-      if (chosen.paidOff && n >= 1) {
-        var planned = n <= chosen.schedule.length ? chosen.schedule[n - 1].balanceCents : 0;
-        var delta = planned - c.totalCents;
-        verdict = delta >= 0
-          ? '<span class="ahead">Ahead of plan by ' + fmt(delta) + '</span>'
-          : '<span class="behind">Behind plan by ' + fmt(-delta) + '</span>';
-      } else if (n < 1) {
-        verdict = '<span class="muted">Before plan start</span>';
+      var v = Payoff.checkinVerdict(baseline, c.month, c.balances, c.totalCents, bsim);
+      if (v) {
+        if (v.status === 'onplan') {
+          verdict = '<span class="onplan">On plan</span>';
+        } else if (v.status === 'ahead') {
+          verdict = '<span class="ahead">Ahead of plan by ' + fmt(v.deltaCents) + '</span>';
+        } else if (v.status === 'behind') {
+          verdict = '<span class="behind">Behind plan by ' + fmt(-v.deltaCents) + '</span>';
+        } else if (v.status === 'before') {
+          verdict = '<span class="muted">Before plan start</span>';
+        } else if (v.status === 'notprojected') {
+          verdict = '<span class="muted">No verdict — the original plan is not projected to pay off</span>';
+        }
       }
       return '<div class="ci-item"><div class="ci-head"><strong>' +
         Payoff.monthLabel(c.month) + '</strong><span>Total owed: ' + fmt(c.totalCents) +
@@ -528,6 +607,17 @@
     $('ci-note').value = '';
     save(); render();
     toast('Check-in saved for ' + Payoff.monthLabel(month) + '.');
+  });
+
+  /* Explicit re-baseline — the ONLY way a measured plan's anchor moves.
+     The new plan starts this month from today's balances and settings. */
+  $('ci-restart').addEventListener('click', function () {
+    if (!window.confirm('Restart the plan from your current balances? Check-in verdicts will compare against a new plan starting this month (' +
+        Payoff.monthLabel(currentMonth()) + ') instead of the original plan. Your debts and past check-ins are kept.')) return;
+    record.settings.startMonth = currentMonth();
+    record.planBaseline = snapshotBaseline();
+    save(); render();
+    toast('Plan restarted from ' + Payoff.monthLabel(record.settings.startMonth) + '.');
   });
 
   /* ---------------- backup / sample / clear ---------------- */
