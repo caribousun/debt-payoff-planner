@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debt Payoff Planner — Your Debt-Free Date, Planned</title>
+<meta name="description" content="A private, offline-first debt payoff planner: every debt in one place, Avalanche and Snowball forecasts side by side, a debt-free date, and a monthly check-in. No account. Data stays on your device.">
+<meta name="theme-color" content="#0d1b2e">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="6" y="26" width="9" height="14" rx="2"/>
+      <rect x="19.5" y="19" width="9" height="21" rx="2"/>
+      <rect x="33" y="12" width="9" height="28" rx="2"/>
+      <path d="M7 20 L22 13 L41 6" fill="none" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M33.5 5.2 L41.6 5.6 L41.2 13.7" fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div>
+      <h1>Debt Payoff Planner</h1>
+      <p class="tagline">Every debt. One plan. A date you can circle.</p>
+    </div>
+  </div>
+  <p id="save-status" class="save-status" role="status" aria-live="polite"></p>
+</header>
+
+<nav class="jumpnav" aria-label="Sections">
+  <a href="#dashboard">Dashboard</a>
+  <a href="#debts">My Debts</a>
+  <a href="#plan">Payoff Plan</a>
+  <a href="#checkin">Check-In</a>
+  <a href="#data">Backup</a>
+</nav>
+
+<main id="main">
+  <!-- ======================= DASHBOARD ======================= -->
+  <section id="dashboard" class="card">
+    <h2><span class="kicker">Where you stand</span>Dashboard</h2>
+    <div id="dash-empty" class="empty-state">
+      <svg viewBox="0 0 64 64" class="empty-art" aria-hidden="true">
+        <rect x="8" y="34" width="12" height="20" rx="3"/>
+        <rect x="26" y="25" width="12" height="29" rx="3"/>
+        <rect x="44" y="15" width="12" height="39" rx="3"/>
+      </svg>
+      <p><strong>No debts entered yet.</strong></p>
+      <p>Add your first debt below, or load the fictional sample to watch the planner work.</p>
+      <button type="button" class="btn btn-primary" data-scrollto="#debts">Add your first debt</button>
+    </div>
+    <div id="dash-body" hidden>
+      <div class="dash-grid">
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-track" cx="60" cy="60" r="52"/>
+            <circle class="ring-fill" id="ring-fill" cx="60" cy="60" r="52"/>
+          </svg>
+          <div class="ring-center">
+            <span id="dash-pct">0%</span>
+            <small>paid off</small>
+          </div>
+        </div>
+        <dl class="dash-stats">
+          <div><dt>Total debt</dt><dd id="dash-total" class="big-num">$0</dd></div>
+          <div><dt>Weighted APR</dt><dd id="dash-apr">—</dd></div>
+          <div><dt>Minimums / month</dt><dd id="dash-mins">$0</dd></div>
+          <div><dt>Plan payment / month</dt><dd id="dash-budget">$0</dd></div>
+          <div><dt>Active debts</dt><dd id="dash-count">0</dd></div>
+          <div><dt>Debt-free date</dt><dd id="dash-free" class="accent-num">—</dd></div>
+        </dl>
+      </div>
+      <div class="progress-track" aria-hidden="true"><div id="dash-bar" class="progress-fill"></div></div>
+      <p id="dash-paid-line" class="muted"></p>
+    </div>
+  </section>
+
+  <!-- ======================= DEBTS ======================= -->
+  <section id="debts" class="card">
+    <h2><span class="kicker">The full picture</span>My Debts</h2>
+    <div id="debt-list"></div>
+    <div id="debt-empty" class="empty-state slim" hidden>
+      <p>Nothing here yet. Add a debt with the form below — one card, loan, or bill at a time.</p>
+    </div>
+
+    <form id="debt-form" class="debt-form">
+      <h3 id="debt-form-title">Add a debt</h3>
+      <input type="hidden" id="f-id">
+      <div class="form-grid">
+        <label class="wide">Name
+          <input id="f-name" type="text" placeholder="e.g. Visa Card" autocomplete="off" required>
+        </label>
+        <label>Balance owed ($)
+          <input id="f-balance" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" required>
+        </label>
+        <label>APR (%)
+          <input id="f-apr" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" required>
+        </label>
+        <label>Minimum payment ($)
+          <input id="f-min" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" required>
+        </label>
+        <label>Due day of month
+          <input id="f-due" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="15">
+        </label>
+        <label>Original balance ($, optional)
+          <input id="f-original" type="number" min="0" step="0.01" inputmode="decimal" placeholder="What you started with">
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" id="debt-submit">Add debt</button>
+        <button type="button" class="btn btn-ghost" id="debt-cancel" hidden>Cancel edit</button>
+      </div>
+    </form>
+
+    <div id="archived-wrap" hidden>
+      <h3 class="subhead">Paid off / archived</h3>
+      <div id="archived-list"></div>
+    </div>
+  </section>
+
+  <!-- ======================= PLAN ======================= -->
+  <section id="plan" class="card">
+    <h2><span class="kicker">The way out</span>Payoff Plan</h2>
+    <div id="plan-empty" class="empty-state slim" hidden>
+      <p>Add at least one debt with a balance and the forecast appears here.</p>
+    </div>
+    <div id="plan-body" hidden>
+      <div class="plan-controls">
+        <div>
+          <span class="ctl-label" id="method-label">Payoff method</span>
+          <div class="segmented" role="group" aria-labelledby="method-label">
+            <button type="button" id="m-avalanche" class="seg">Avalanche<span>Highest APR first · least interest</span></button>
+            <button type="button" id="m-snowball" class="seg">Snowball<span>Smallest balance first · quick wins</span></button>
+          </div>
+        </div>
+        <label class="ctl">First payment month
+          <input id="in-start" type="month">
+        </label>
+        <div class="ctl grow">
+          <label for="in-extra">Extra payment each month: <strong id="extra-echo">$0</strong></label>
+          <input id="in-extra-range" type="range" min="0" max="1000" step="10" value="0">
+          <div class="extra-row">
+            <span>$</span>
+            <input id="in-extra" type="number" min="0" step="1" inputmode="numeric" value="0">
+            <span class="muted">/ month extra</span>
+          </div>
+        </div>
+      </div>
+
+      <p id="plan-warning" class="plan-warning" hidden>No payoff is projected within the 30-year schedule at the current payment. Try a higher extra payment.</p>
+
+      <div id="plan-results">
+        <div class="result-band">
+          <div><span class="r-label">Debt-free date</span><span class="r-big" id="r-date">—</span></div>
+          <div><span class="r-label">Months to go</span><span class="r-big" id="r-months">—</span></div>
+          <div><span class="r-label">Total interest</span><span class="r-big" id="r-interest">—</span></div>
+          <div><span class="r-label">Total paid</span><span class="r-big" id="r-paid">—</span></div>
+        </div>
+
+        <svg id="curve" class="curve" viewBox="0 0 600 180" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <p class="curve-cap muted">Your total balance, month by month, under the chosen method.</p>
+
+        <h3 class="subhead">Both methods, side by side</h3>
+        <table class="cmp-table">
+          <thead><tr><th></th><th>Avalanche</th><th>Snowball</th></tr></thead>
+          <tbody>
+            <tr><th>Months</th><td id="c-av-months">—</td><td id="c-sb-months">—</td></tr>
+            <tr><th>Debt-free</th><td id="c-av-date">—</td><td id="c-sb-date">—</td></tr>
+            <tr><th>Total interest</th><td id="c-av-int">—</td><td id="c-sb-int">—</td></tr>
+          </tbody>
+        </table>
+        <p id="c-saves" class="saves-line"></p>
+
+        <h3 class="subhead">Payoff order — <span id="order-method">Avalanche</span></h3>
+        <ol id="order-list" class="order-list"></ol>
+      </div>
+    </div>
+    <div class="card-actions">
+      <button type="button" class="btn btn-print" id="btn-print">Print payoff plan</button>
+    </div>
+  </section>
+
+  <!-- ======================= CHECK-IN ======================= -->
+  <section id="checkin" class="card">
+    <h2><span class="kicker">Once a month</span>Monthly Check-In</h2>
+    <div id="checkin-empty" class="empty-state slim" hidden>
+      <p>Check-ins unlock once you have an active debt. Each month, update your balances and see whether you are ahead of the plan.</p>
+    </div>
+    <div id="checkin-body" hidden>
+      <label class="ctl">Check-in month
+        <input id="ci-month" type="month">
+      </label>
+      <div id="ci-fields"></div>
+      <label class="ctl wide">Note (optional)
+        <input id="ci-note" type="text" placeholder="e.g. tax refund went to the card" autocomplete="off">
+      </label>
+      <button type="button" class="btn btn-primary" id="ci-save">Save check-in &amp; update balances</button>
+      <p class="muted">Saving a check-in also updates each debt's balance above, so the forecast stays honest.</p>
+      <h3 class="subhead">Your check-ins</h3>
+      <div id="ci-list"></div>
+      <p id="ci-none" class="muted">No check-ins yet.</p>
+    </div>
+  </section>
+
+  <!-- ======================= DATA ======================= -->
+  <section id="data" class="card">
+    <h2><span class="kicker">Your data, your device</span>Backup &amp; Reset</h2>
+    <p>Everything lives only in this browser, on this device. Export a backup file before switching phones or browsers, and import it there to pick up exactly where you left off.</p>
+    <div class="data-actions">
+      <button type="button" class="btn" id="btn-export">Export backup</button>
+      <button type="button" class="btn" id="btn-import">Import backup</button>
+      <input type="file" id="file-import" accept="application/json,.json" hidden>
+      <button type="button" class="btn" id="btn-sample">Load sample data</button>
+      <button type="button" class="btn btn-danger" id="btn-clear">Clear everything</button>
+    </div>
+    <p class="muted">This planner is a planning tool, not financial advice. Figures are estimates from the balances and APRs you enter.</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Debt Payoff Planner · Works fully offline · No account, no tracking · <a href="./privacy.html">Privacy</a></p>
+</footer>
+
+<!-- ======================= PRINT SHEET ======================= -->
+<div id="print-sheet" aria-hidden="true"></div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="./payoff.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
