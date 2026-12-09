@@ -3,29 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy — Debt Payoff Planner</title>
+<title>Privacy Policy — Debt Payoff Planner</title>
 <style>
-  body { font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; margin: 0; background: #f4f6f3; color: #17222f; }
-  .band { background: linear-gradient(135deg, #12263f, #0d1b2e 70%); color: #fff; padding: 26px 20px; }
-  .band h1 { margin: 0; font-size: 1.6rem; }
-  main { max-width: 720px; margin: 0 auto; padding: 22px 18px 40px; line-height: 1.55; }
-  h2 { color: #14724a; font-size: 1.1rem; margin-top: 24px; }
-  a { color: #14724a; }
+  :root {
+    --brand: #14724a; --brand-bright: #1e9e62;
+    --navy: #12263f; --navy-deep: #0d1b2e;
+    --paper: #f4f6f3; --card: #ffffff; --ink: #17222f; --ink-soft: #5c6b7a;
+    --line: #dde3da; --gold: #d9a441;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--ink); line-height: 1.6;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: radial-gradient(1100px 480px at 50% -180px, rgba(30,158,98,.12), rgba(30,158,98,0) 70%), var(--paper);
+    -webkit-text-size-adjust: 100%;
+  }
+  header {
+    color: #fff; text-align: center; padding: 40px 18px 30px;
+    background: linear-gradient(155deg, var(--navy) 0%, var(--navy-deep) 60%, #081120 100%);
+  }
+  header h1 { margin: 0 0 6px; font-size: 1.7rem; letter-spacing: .01em; }
+  header p { margin: 0; opacity: .9; font-size: .95rem; }
+  header .goldrule { height: 4px; border-radius: 2px; max-width: 340px; margin: 14px auto 0;
+    background: linear-gradient(90deg, var(--gold), #eccd8a, var(--gold)); }
+  main {
+    max-width: 720px; margin: -18px auto 48px; padding: 28px 26px 10px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    box-shadow: 0 1px 2px rgba(13,27,46,.05), 0 10px 30px -12px rgba(13,27,46,.18);
+    position: relative;
+  }
+  h2 { font-size: 1.12rem; margin: 26px 0 8px; color: var(--brand); }
+  h2:first-of-type { margin-top: 6px; }
+  p, li { font-size: 1rem; }
+  ul { padding-left: 1.25rem; }
+  .short { font-size: 1.08rem; }
+  a { color: var(--brand); }
+  .back { display: inline-block; margin: 22px 0 18px; font-weight: 600; text-decoration: none; }
+  .back:hover { text-decoration: underline; }
+  footer { text-align: center; color: var(--ink-soft); font-size: .9rem; padding: 0 16px 40px; }
+  @media (max-width: 560px) { main { margin: -12px 12px 40px; padding: 22px 18px 6px; } }
 </style>
 </head>
 <body>
-<div class="band"><h1>Debt Payoff Planner — Privacy</h1></div>
+<header>
+  <h1>Privacy Policy</h1>
+  <p>Debt Payoff Planner</p>
+  <div class="goldrule"></div>
+</header>
 <main>
-  <p><em>December 8, 2026</em></p>
-  <h2>The short version</h2>
-  <p>The Debt Payoff Planner collects <strong>no personal data</strong>, sends <strong>nothing</strong> anywhere, and has <strong>no accounts, analytics, ads, or tracking</strong> of any kind.</p>
+  <p class="short"><strong>The short version:</strong> Debt Payoff Planner collects no personal data. Everything you type stays in your own browser, on your own device. Nothing is sent anywhere.</p>
+
+  <h2>What we collect</h2>
+  <p>Nothing. Debt Payoff Planner has no accounts, no sign-up, no analytics, no advertising, and no tracking of any kind. We operate no server that receives your information, and the app makes no network requests to send your data anywhere.</p>
+
   <h2>Where your entries live</h2>
-  <p>Every debt, balance, setting, and check-in you enter is stored only in your own browser's storage, on your own device. The app's makers never see it, cannot see it, and have no server for it to go to.</p>
-  <h2>Backups</h2>
-  <p>Backups are files <em>you</em> export and keep yourself. Importing a backup reads the file you choose, on your device. Nothing is uploaded.</p>
+  <p>The information you enter — debt names, balances, APRs, minimum payments, settings, and monthly check-ins — is stored only in your browser's local storage on the device you are using. It never leaves that device through the app. If you clear your browser's site data, those entries are deleted; that is entirely under your control.</p>
+
+  <h2>Backups and printing</h2>
+  <ul>
+    <li><strong>Backups</strong> are files that you choose to export yourself. They are saved wherever you save them, and importing one is something you do manually, with a file you choose. We never receive a copy.</li>
+    <li><strong>Printed plan sheets</strong> are generated in your browser. Printing one, or saving it as a PDF, happens entirely on your device.</li>
+  </ul>
+
+  <h2>Cookies</h2>
+  <p>The app sets no cookies. It uses your browser's local storage solely so your entries are still there when you reopen the app, including offline.</p>
+
+  <h2>Changes to this policy</h2>
+  <p>If this policy ever changes, the updated version will be posted on this page with a new date.</p>
+
   <h2>Contact</h2>
-  <p>Questions: <a href="mailto:tuckory636@gmail.com">tuckory636@gmail.com</a></p>
-  <p><a href="./index.html">Back to the planner</a></p>
+  <p>Questions about this policy: <a href="mailto:tuckory636@gmail.com">tuckory636@gmail.com</a></p>
+
+  <a class="back" href="./">&larr; Back to Debt Payoff Planner</a>
 </main>
+<footer>Effective December 8, 2026</footer>
 </body>
 </html>
