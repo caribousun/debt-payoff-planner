@@ -7,7 +7,7 @@
    ever consults this app's own cache, never the origin-wide cache
    storage. */
 const CACHE_PREFIX = 'debt-payoff-planner-';
-const CACHE = 'debt-payoff-planner-v3';
+const CACHE = 'debt-payoff-planner-v3.1';
 const SHELL = [
   './',
   './index.html',
