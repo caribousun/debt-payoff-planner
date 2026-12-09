@@ -272,6 +272,16 @@ input[type="range"] { width: 100%; accent-color: var(--green); height: 44px; mar
 
 /* ---------- unlock (trial / full version) ---------- */
 .unlock-area { margin-top: 24px; border-top: 1px dashed var(--line); padding-top: 2px; }
+/* Purchase route (E6 CTA): gold, filled, button-shaped — deliberately
+   distinct from the green Unlock button beside the code field. */
+.buy-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.btn-buy {
+  background: var(--gold); border-color: #b4832c; color: var(--navy-900);
+  text-decoration: none; display: inline-flex; align-items: center;
+}
+.btn-buy:hover { background: #c8933a; }
+.buy-note { color: var(--muted); font-size: 0.9rem; flex: 1 1 220px; }
+.code-label { font-weight: 700; margin: 16px 0 0; }
 .unlock-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; }
 .unlock-row label { flex: 1 1 220px; }
 .unlock-row input { text-transform: uppercase; letter-spacing: 0.04em; }
