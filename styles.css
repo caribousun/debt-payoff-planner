@@ -241,6 +241,27 @@ input[type="range"] { width: 100%; accent-color: var(--green); height: 44px; mar
 .onplan { color: var(--green-dark); font-weight: 800; }
 .behind { color: var(--red); font-weight: 800; }
 
+.saves-line { color: var(--ink); }
+.momentum-line { font-weight: 800; color: var(--green-dark); font-size: 1.05rem; margin: 14px 0 0; }
+
+/* ---------- backup safety net ---------- */
+.backup-line { margin: 10px 0 0; font-size: 0.9rem; color: var(--muted); }
+.backup-line.warn { color: var(--red); font-weight: 700; }
+.backup-panel {
+  display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  background: var(--green-soft); border: 2px solid var(--green);
+  border-radius: 14px; padding: 16px 18px; margin-bottom: 14px;
+}
+.backup-panel.none { background: #fdf6e0; border-color: var(--gold); }
+.backup-panel-text strong { font-size: 1.08rem; color: var(--navy-900); }
+.backup-panel-text p { margin: 3px 0 0; font-size: 0.92rem; color: var(--ink); max-width: 640px; }
+.backup-prompt {
+  background: #fdf6e0; border: 1.5px solid var(--gold); border-radius: 12px;
+  padding: 14px 16px; margin-top: 14px;
+}
+.backup-prompt p { margin: 0 0 10px; }
+.prompt-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
 /* ---------- data ---------- */
 .data-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
 

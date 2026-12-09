@@ -16,7 +16,9 @@
       debts: [],
       settings: { method: 'avalanche', extraCents: 0, startMonth: currentMonth() },
       checkins: [],
-      planBaseline: null
+      planBaseline: null,
+      lastBackupAt: null,
+      backupPromptMonth: null
     };
   }
 
@@ -110,6 +112,8 @@
     // Restore the stored baseline; migrate pre-v2 records (no baseline)
     // by anchoring to the record as loaded.
     out.planBaseline = normalizeBaseline(r.planBaseline, snapshotFrom(out.debts, out.settings));
+    out.lastBackupAt = (typeof r.lastBackupAt === 'string' && r.lastBackupAt) ? r.lastBackupAt : null;
+    out.backupPromptMonth = /^\d{4}-\d{2}$/.test(r.backupPromptMonth || '') ? r.backupPromptMonth : null;
     return out;
   }
 
@@ -233,6 +237,41 @@
       : '';
   }
 
+  /* ---------------- backup status ----------------
+     The plan lives in browser storage, which the browser or device can
+     clear at any time. The safety net: make the last-backup state
+     impossible to miss (dashboard line + a prominent panel in the
+     Backup section) and prompt once after each monthly check-in. */
+  var pendingBackupPrompt = null; // month ('YYYY-MM') awaiting a prompt decision
+
+  function fmtBackupDate(iso) {
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+
+  function renderBackup() {
+    var when = record.lastBackupAt ? fmtBackupDate(record.lastBackupAt) : '';
+    var dashLine = $('dash-backup-line');
+    if (dashLine) {
+      dashLine.textContent = when
+        ? 'Last backup: ' + when + '.'
+        : 'No backup yet — your plan lives only in this browser.';
+      dashLine.classList.toggle('warn', !when);
+    }
+    var panel = $('backup-panel');
+    if (panel) {
+      panel.classList.toggle('none', !when);
+      $('backup-status-title').textContent = when ? 'Last backup: ' + when : 'No backup yet';
+      $('backup-status-text').textContent = when
+        ? 'Good — that file can restore this plan on a new phone or browser. Export a fresh one after each monthly check-in.'
+        : 'Your plan lives only in this browser. Export a backup file so a cleared browser or a new phone can\u2019t take it with it.';
+    }
+    var prompt = $('ci-backup-prompt');
+    if (prompt) {
+      prompt.hidden = !(pendingBackupPrompt && record.backupPromptMonth !== pendingBackupPrompt);
+    }
+  }
+
   /* ---------------- debt list ---------------- */
   function renderDebts() {
     var active = activeDebts();
@@ -300,13 +339,28 @@
     $('c-sb-date').textContent = dateOf(sims.snowball);
     $('c-av-int').textContent = sims.avalanche.paidOff ? fmt(sims.avalanche.totalInterestCents) : '—';
     $('c-sb-int').textContent = sims.snowball.paidOff ? fmt(sims.snowball.totalInterestCents) : '—';
+    var mAv = Payoff.momentum(sims.avalanche, s.startMonth);
+    var mSb = Payoff.momentum(sims.snowball, s.startMonth);
+    $('c-av-first').textContent = mAv ? mAv.firstLabel : '—';
+    $('c-sb-first').textContent = mSb ? mSb.firstLabel : '—';
+    $('c-av-clear').textContent = mAv ? mAv.clearedFirstYear + ' of ' + mAv.totalDebts : '—';
+    $('c-sb-clear').textContent = mSb ? mSb.clearedFirstYear + ' of ' + mSb.totalDebts : '—';
     if (sims.avalanche.paidOff && sims.snowball.paidOff) {
-      var diff = sims.snowball.totalInterestCents - sims.avalanche.totalInterestCents;
-      $('c-saves').textContent = diff > 0
-        ? 'Avalanche saves ' + fmt(diff) + ' in interest on these debts.'
-        : (diff < 0 ? 'On these debts, Snowball actually costs less interest (' + fmt(-diff) + ' less) — small balances change the usual math.'
-                    : 'Both methods cost the same interest on these debts.');
+      var diff = Math.abs(sims.snowball.totalInterestCents - sims.avalanche.totalInterestCents);
+      $('c-saves').textContent = 'Avalanche total interest ' + fmt(sims.avalanche.totalInterestCents) +
+        ' · Snowball total interest ' + fmt(sims.snowball.totalInterestCents) +
+        ' · difference ' + fmt(diff) + '.';
     } else { $('c-saves').textContent = ''; }
+
+    var mChosen = s.method === 'avalanche' ? mAv : mSb;
+    var momLine = $('momentum-line');
+    if (momLine) {
+      momLine.hidden = !mChosen;
+      momLine.textContent = mChosen
+        ? 'Momentum: first debt gone ' + mChosen.firstLabel + ' · ' + mChosen.clearedFirstYear +
+          ' of ' + mChosen.totalDebts + ' debts cleared by ' + mChosen.firstYearLabel + '.'
+        : '';
+    }
 
     $('order-method').textContent = s.method === 'avalanche' ? 'Avalanche' : 'Snowball';
     var order = Payoff ? null : null;
@@ -380,7 +434,8 @@
     if (blLabel) {
       blLabel.textContent = baseline
         ? 'Verdicts compare each month with your original plan from ' +
-          Payoff.monthLabel(baseline.startMonth) + '.'
+          Payoff.monthLabel(baseline.startMonth) + ' (' +
+          (baseline.method === 'snowball' ? 'Snowball' : 'Avalanche') + ').'
         : '';
     }
     var restartBtn = $('ci-restart');
@@ -467,6 +522,7 @@
   function render() {
     var sims = runSims();
     renderDashboard(sims);
+    renderBackup();
     renderDebts();
     renderPlan(sims);
     renderCheckin(sims);
@@ -605,8 +661,17 @@
     record.checkins = record.checkins.filter(function (c) { return c.month !== month; });
     record.checkins.push({ month: month, totalCents: total, note: $('ci-note').value.trim(), balances: balances });
     $('ci-note').value = '';
+    // Once per check-in month, offer a backup right after the check-in —
+    // dismissible, and it never reappears for that same month.
+    if (record.backupPromptMonth !== month) pendingBackupPrompt = month;
     save(); render();
     toast('Check-in saved for ' + Payoff.monthLabel(month) + '.');
+  });
+
+  $('ci-backup-dismiss').addEventListener('click', function () {
+    if (pendingBackupPrompt) record.backupPromptMonth = pendingBackupPrompt;
+    pendingBackupPrompt = null;
+    save(); render();
   });
 
   /* Explicit re-baseline — the ONLY way a measured plan's anchor moves.
@@ -621,18 +686,47 @@
   });
 
   /* ---------------- backup / sample / clear ---------------- */
-  $('btn-export').addEventListener('click', function () {
-    var envelope = {
-      app: PRODUCT_ID, version: BACKUP_VERSION,
-      exportedAt: new Date().toISOString(), data: record
-    };
-    var blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
+  function download(filename, blob) {
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'debt-payoff-planner-backup.json';
+    a.download = filename;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  function doExport() {
+    // Stamp the backup time BEFORE building the envelope, so the file
+    // itself and the stored record agree (byte-identical round trips).
+    var now = new Date();
+    record.lastBackupAt = now.toISOString();
+    if (pendingBackupPrompt) {
+      record.backupPromptMonth = pendingBackupPrompt;
+      pendingBackupPrompt = null;
+    }
+    save();
+    var envelope = {
+      app: PRODUCT_ID, version: BACKUP_VERSION,
+      exportedAt: record.lastBackupAt, data: record
+    };
+    download('debt-payoff-planner-backup.json',
+      new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' }));
+    render();
     toast('Backup downloaded. Keep it somewhere safe.');
+  }
+  $('btn-export').addEventListener('click', doExport);
+  $('btn-export-2').addEventListener('click', doExport);
+  $('ci-backup-export').addEventListener('click', doExport);
+
+  $('btn-ics').addEventListener('click', function () {
+    var debts = activeDebts().map(function (d) {
+      return { id: d.id, name: d.name, minCents: d.minCents, dueDay: d.dueDay };
+    });
+    var ics = Payoff.buildIcs({ debts: debts, startMonth: record.settings.startMonth, now: new Date() });
+    download('debt-payoff-reminders.ics', new Blob([ics], { type: 'text/calendar' }));
+    var withDue = debts.filter(function (d) { return d.dueDay; }).length;
+    toast(withDue
+      ? 'Calendar reminders downloaded — open the file to add them.'
+      : 'Calendar file downloaded with the monthly check-in reminder. Add due days to your debts for payment reminders too.');
   });
 
   $('btn-import').addEventListener('click', function () { $('file-import').click(); });
@@ -680,8 +774,16 @@
         debt('Personal Loan', 300000, 11, 6500, 22, 400000),
         debt('Medical Bill', 80000, 0, 5000, 28, 120000)
       ],
-      settings: { method: 'avalanche', extraCents: 20000, startMonth: start },
-      checkins: []
+      // The sample demonstrates the planner; it does not reset the
+      // buyer's chosen method — their preference persists everywhere.
+      settings: {
+        method: (record && record.settings) ? record.settings.method : 'avalanche',
+        extraCents: 20000, startMonth: start
+      },
+      checkins: [],
+      planBaseline: null,
+      lastBackupAt: null,
+      backupPromptMonth: null
     };
   }
 
@@ -690,7 +792,8 @@
         !window.confirm('Load the fictional sample? This replaces what you have entered.')) return;
     record = sampleRecord();
     save(); resetForm(); render();
-    toast('Sample loaded — five fictional debts, $200/month extra, Avalanche.');
+    toast('Sample loaded — five fictional debts, $200/month extra, ' +
+      (record.settings.method === 'snowball' ? 'Snowball' : 'Avalanche') + '.');
   });
 
   $('btn-clear').addEventListener('click', function () {

@@ -170,6 +170,116 @@
     };
   }
 
+  /* Momentum metrics for a finished simulation — the behavior-side
+     numbers Snowball users plan by, computed identically for both
+     methods. firstMonth = earliest month any debt disappears;
+     clearedFirstYear = how many debts are gone within 12 months. */
+  function firstPayoffMonth(sim) {
+    var best = null;
+    Object.keys((sim && sim.perDebt) || {}).forEach(function (id) {
+      var m = sim.perDebt[id].payoffMonth;
+      if (m !== null && m !== undefined && (best === null || m < best)) best = m;
+    });
+    return best;
+  }
+
+  function clearedByMonth(sim, n) {
+    var c = 0;
+    Object.keys((sim && sim.perDebt) || {}).forEach(function (id) {
+      var m = sim.perDebt[id].payoffMonth;
+      if (m !== null && m !== undefined && m <= n) c++;
+    });
+    return c;
+  }
+
+  function momentum(sim, startMonth) {
+    if (!sim || !sim.paidOff) return null;
+    var first = firstPayoffMonth(sim);
+    if (first === null) return null;
+    return {
+      firstMonth: first,
+      firstLabel: monthLabel(addMonths(startMonth, first - 1)),
+      clearedFirstYear: clearedByMonth(sim, 12),
+      firstYearLabel: monthLabel(addMonths(startMonth, 11)),
+      totalDebts: Object.keys(sim.perDebt).length
+    };
+  }
+
+  /* -------- calendar (.ics) export --------
+     Pure client-side: builds a VCALENDAR string with one recurring
+     monthly check-in reminder (on the 1st of each month, starting in
+     the plan start month) plus one recurring monthly reminder per
+     debt that has a due day (on that day of month; months that lack
+     the day are skipped by the recurrence, matching how calendar
+     apps treat monthly events anchored to e.g. the 31st). */
+  function icsEscape(s) {
+    return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;')
+      .replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  }
+  function icsFold(line) {
+    var out = [];
+    var rest = line;
+    while (rest.length > 73) { out.push(rest.slice(0, 73)); rest = ' ' + rest.slice(73); }
+    out.push(rest);
+    return out;
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function icsStamp(d) {
+    return d.getUTCFullYear() + pad2(d.getUTCMonth() + 1) + pad2(d.getUTCDate()) +
+      'T' + pad2(d.getUTCHours()) + pad2(d.getUTCMinutes()) + pad2(d.getUTCSeconds()) + 'Z';
+  }
+  function daysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+  /* First YYYYMMDD on/after startMonth ('YYYY-MM') whose day-of-month
+     is dueDay; months without that day are skipped. */
+  function firstDueDate(startMonth, dueDay) {
+    var p = startMonth.split('-');
+    var y = parseInt(p[0], 10), m = parseInt(p[1], 10);
+    for (var i = 0; i < 24; i++) {
+      var idx = (y * 12 + (m - 1)) + i;
+      var yy = Math.floor(idx / 12), mm = (idx % 12) + 1;
+      if (dueDay <= daysInMonth(yy, mm)) return '' + yy + pad2(mm) + pad2(dueDay);
+    }
+    return null;
+  }
+  function money(cents) {
+    return '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  /* opts: { debts: [{id, name, minCents, dueDay}], startMonth, now (Date) }
+     Returns the .ics file contents (CRLF line endings). */
+  function buildIcs(opts) {
+    opts = opts || {};
+    var startMonth = /^\d{4}-\d{2}$/.test(opts.startMonth || '') ? opts.startMonth : '2027-01';
+    var stamp = icsStamp(opts.now || new Date());
+    var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Debt Payoff Planner//Reminders//EN',
+                 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    function event(uid, dtstart, summary, description) {
+      lines.push('BEGIN:VEVENT');
+      lines.push('UID:' + uid);
+      lines.push('DTSTAMP:' + stamp);
+      lines.push('DTSTART;VALUE=DATE:' + dtstart);
+      lines.push('RRULE:FREQ=MONTHLY');
+      lines.push('SUMMARY:' + icsEscape(summary));
+      if (description) lines.push('DESCRIPTION:' + icsEscape(description));
+      lines.push('END:VEVENT');
+    }
+    event('checkin@debt-payoff-planner', startMonth.replace('-', '') + '01',
+      'Monthly debt check-in',
+      'Update your balances in the Debt Payoff Planner and see whether you are ahead of plan.');
+    (opts.debts || []).forEach(function (d) {
+      if (!d || !(d.dueDay >= 1 && d.dueDay <= 31)) return;
+      var first = firstDueDate(startMonth, d.dueDay | 0);
+      if (!first) return;
+      event('due-' + String(d.id) + '@debt-payoff-planner', first,
+        'Due: ' + d.name + ' — minimum ' + money(d.minCents || 0),
+        'Payment due for ' + d.name + ' (from your Debt Payoff Planner plan).');
+    });
+    lines.push('END:VCALENDAR');
+    var folded = [];
+    lines.forEach(function (l) { folded = folded.concat(icsFold(l)); });
+    return folded.join('\r\n') + '\r\n';
+  }
+
   function weightedApr(debts) {
     var bal = 0, w = 0;
     debts.forEach(function (d) {
@@ -198,6 +308,11 @@
     monthlyInterestCents: monthlyInterestCents,
     monthsBetween: monthsBetween,
     checkinVerdict: checkinVerdict,
+    firstPayoffMonth: firstPayoffMonth,
+    clearedByMonth: clearedByMonth,
+    momentum: momentum,
+    buildIcs: buildIcs,
+    firstDueDate: firstDueDate,
     weightedApr: weightedApr,
     addMonths: addMonths,
     monthLabel: monthLabel

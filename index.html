@@ -73,6 +73,7 @@
       </div>
       <div class="progress-track" aria-hidden="true"><div id="dash-bar" class="progress-fill"></div></div>
       <p id="dash-paid-line" class="muted"></p>
+      <p id="dash-backup-line" class="backup-line"></p>
     </div>
   </section>
 
@@ -130,8 +131,8 @@
         <div>
           <span class="ctl-label" id="method-label">Payoff method</span>
           <div class="segmented" role="group" aria-labelledby="method-label">
-            <button type="button" id="m-avalanche" class="seg">Avalanche<span>Highest APR first · least interest</span></button>
-            <button type="button" id="m-snowball" class="seg">Snowball<span>Smallest balance first · quick wins</span></button>
+            <button type="button" id="m-avalanche" class="seg">Avalanche<span>Highest APR first</span></button>
+            <button type="button" id="m-snowball" class="seg">Snowball<span>Smallest balance first</span></button>
           </div>
         </div>
         <label class="ctl">First payment month
@@ -158,6 +159,8 @@
           <div><span class="r-label">Total paid</span><span class="r-big" id="r-paid">—</span></div>
         </div>
 
+        <p id="momentum-line" class="momentum-line"></p>
+
         <svg id="curve" class="curve" viewBox="0 0 600 180" preserveAspectRatio="none" aria-hidden="true"></svg>
         <p class="curve-cap muted">Your total balance, month by month, under the chosen method.</p>
 
@@ -168,9 +171,12 @@
             <tr><th>Months</th><td id="c-av-months">—</td><td id="c-sb-months">—</td></tr>
             <tr><th>Debt&#8209;free</th><td id="c-av-date">—</td><td id="c-sb-date">—</td></tr>
             <tr><th>Total interest</th><td id="c-av-int">—</td><td id="c-sb-int">—</td></tr>
+            <tr><th>First debt gone</th><td id="c-av-first">—</td><td id="c-sb-first">—</td></tr>
+            <tr><th>Cleared in year 1</th><td id="c-av-clear">—</td><td id="c-sb-clear">—</td></tr>
           </tbody>
         </table>
         <p id="c-saves" class="saves-line"></p>
+        <p class="muted">Pick the method you&rsquo;ll actually stick with — the best plan is the one still running in month six.</p>
 
         <h3 class="subhead">Payoff order — <span id="order-method">Avalanche</span></h3>
         <ol id="order-list" class="order-list"></ol>
@@ -196,6 +202,13 @@
         <input id="ci-note" type="text" placeholder="e.g. tax refund went to the card" autocomplete="off">
       </label>
       <button type="button" class="btn btn-primary" id="ci-save">Save check-in &amp; update balances</button>
+      <div id="ci-backup-prompt" class="backup-prompt" hidden>
+        <p><strong>Check-in saved.</strong> Your plan lives only in this browser — export a backup now so a cleared browser or a new phone can&rsquo;t take it with it.</p>
+        <div class="prompt-actions">
+          <button type="button" class="btn btn-primary" id="ci-backup-export">Export backup now</button>
+          <button type="button" class="btn btn-ghost" id="ci-backup-dismiss">Not now</button>
+        </div>
+      </div>
       <p class="muted">Saving a check-in also updates each debt's balance above, so the forecast stays honest.</p>
       <p class="muted"><span id="ci-baseline-label"></span> Adding a debt or changing payments later doesn't move that target — restart the plan only if you mean to start over.</p>
       <button type="button" class="btn btn-ghost" id="ci-restart" hidden>Restart plan from current balances</button>
@@ -208,14 +221,23 @@
   <!-- ======================= DATA ======================= -->
   <section id="data" class="card">
     <h2><span class="kicker">Your data, your device</span>Backup &amp; Reset</h2>
-    <p>Everything lives only in this browser, on this device. Export a backup file before switching phones or browsers, and import it there to pick up exactly where you left off.</p>
+    <div class="backup-panel" id="backup-panel">
+      <div class="backup-panel-text">
+        <strong id="backup-status-title">No backup yet</strong>
+        <p id="backup-status-text"></p>
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-export-2">Export backup</button>
+    </div>
+    <p>Everything lives only in this browser, on this device. Browser storage can be cleared by your browser or device at any time — without a backup file, your plan would be gone. Export a backup before switching phones or browsers, and import it there to pick up exactly where you left off.</p>
     <div class="data-actions">
       <button type="button" class="btn" id="btn-export">Export backup</button>
       <button type="button" class="btn" id="btn-import">Import backup</button>
       <input type="file" id="file-import" accept="application/json,.json" hidden>
+      <button type="button" class="btn" id="btn-ics">Add reminders to my calendar</button>
       <button type="button" class="btn" id="btn-sample">Load sample data</button>
       <button type="button" class="btn btn-danger" id="btn-clear">Clear everything</button>
     </div>
+    <p class="muted">The calendar button downloads an .ics file with a monthly check-in reminder and a reminder on each debt&rsquo;s due day — open it with any calendar app. No account, no service, nothing is sent anywhere.</p>
     <p class="muted">This planner is a planning tool, not financial advice. Figures are estimates from the balances and APRs you enter.</p>
   </section>
 </main>
