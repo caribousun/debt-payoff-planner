@@ -164,7 +164,7 @@ main > * { min-width: 0; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form-grid .wide { grid-column: 1 / -1; }
 label { font-weight: 600; font-size: 0.92rem; display: block; }
-input[type="text"], input[type="number"], input[type="month"] {
+input[type="text"], input[type="number"], input[type="month"], select {
   width: 100%; margin-top: 5px; padding: 11px 12px; min-height: 44px;
   border: 1.5px solid #c3cec2; border-radius: 10px; font: inherit;
   font-variant-numeric: tabular-nums; background: #fff; color: var(--ink);
@@ -264,6 +264,23 @@ input[type="range"] { width: 100%; accent-color: var(--green); height: 44px; mar
 
 /* ---------- data ---------- */
 .data-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+.dash-kinds { margin: 6px 0 0; font-weight: 700; color: var(--navy-800); font-variant-numeric: tabular-nums; }
+.lock-note {
+  background: #fdf6e0; border: 1.5px solid var(--gold); border-radius: 12px;
+  padding: 12px 14px; font-weight: 600; margin: 0 0 12px;
+}
+
+/* ---------- unlock (trial / full version) ---------- */
+.unlock-area { margin-top: 24px; border-top: 1px dashed var(--line); padding-top: 2px; }
+.unlock-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; }
+.unlock-row label { flex: 1 1 220px; }
+.unlock-row input { text-transform: uppercase; letter-spacing: 0.04em; }
+.unlock-msg { min-height: 1.2em; font-weight: 700; margin: 8px 0 0; }
+.unlock-msg.err { color: var(--red); }
+.unlock-done {
+  background: var(--green-soft); border: 1.5px solid var(--green);
+  border-radius: 12px; padding: 12px 14px;
+}
 
 .foot { text-align: center; color: var(--muted); font-size: 0.88rem; padding: 10px 16px 34px; }
 /* Padded so the link's hit area is >=44px tall (text itself unchanged). */
@@ -307,4 +324,5 @@ input[type="range"] { width: 100%; accent-color: var(--green); height: 44px; mar
   #print-sheet .ps-band div span { display: block; font-size: 9pt; text-transform: uppercase; letter-spacing: 0.08em; color: #444; }
   #print-sheet .ps-band div strong { font-size: 15pt; }
   #print-sheet .ps-note { font-size: 9.5pt; color: #444; margin-top: 14pt; }
+  #print-sheet .ps-trial { font-style: italic; }
 }

@@ -9,6 +9,37 @@
   var BACKUP_VERSION = 1;
   var Payoff = window.Payoff;
 
+  /* -------- trial / unlock model (v4) --------
+     The public app is a genuine free TRIAL: full forecast, method
+     comparison, and check-in for up to TRIAL_DEBT_LIMIT of the user's
+     own debts; backup export/import, .ics reminders, adding beyond
+     the trial debt count, and the clean print sheet (the trial sheet
+     carries a one-line trial footer) are full-version features.
+     Unlocking is honor-system: the buyer gets a code in the Gumroad
+     package and enters it in the Backup section. The code is checked
+     by SHA-256 hash comparison — only the hash lives in this file.
+     Unlock state is DEVICE-LOCAL ONLY: it sits in its own
+     localStorage key, never inside the planner record, so it is
+     never written into a backup file, importing a backup can never
+     unlock a locked install, and restoring a backup on an unlocked
+     device never takes its unlock away. */
+  var UNLOCK_KEY = 'debtPayoffPlanner.unlock.v1';
+  var UNLOCK_HASH = '6d58f17395a3bf099529109ef6dceea212150adf0ed0c1bd4bcd449e69a31e59';
+  var TRIAL_DEBT_LIMIT = 3;
+
+  function normalizeCode(s) { return String(s || '').trim().toUpperCase(); }
+  function sha256Hex(text) {
+    if (!window.crypto || !crypto.subtle || !window.TextEncoder) return Promise.resolve(null);
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return ('0' + b.toString(16)).slice(-2);
+      }).join('');
+    }, function () { return null; });
+  }
+  function isUnlocked() {
+    try { return localStorage.getItem(UNLOCK_KEY) === UNLOCK_HASH; } catch (e) { return false; }
+  }
+
   /* ---------------- state ---------------- */
   function blankRecord() {
     return {
@@ -18,7 +49,8 @@
       checkins: [],
       planBaseline: null,
       lastBackupAt: null,
-      backupPromptMonth: null
+      backupPromptMonth: null,
+      sampleMode: false
     };
   }
 
@@ -94,9 +126,11 @@
         minCents: d.minCents | 0,
         dueDay: (d.dueDay >= 1 && d.dueDay <= 31) ? d.dueDay | 0 : null,
         originalCents: (typeof d.originalCents === 'number') ? d.originalCents | 0 : d.balanceCents | 0,
+        kind: (d.kind === 'personal' || d.kind === 'business') ? d.kind : null,
         archived: d.archived === true
       };
     });
+    out.sampleMode = r.sampleMode === true;
     if (r.settings) {
       out.settings.method = r.settings.method === 'snowball' ? 'snowball' : 'avalanche';
       out.settings.extraCents = Math.max(0, r.settings.extraCents | 0);
@@ -121,6 +155,7 @@
     if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
     if (!Array.isArray(r.debts) || !Array.isArray(r.checkins)) return false;
     if (!r.settings || typeof r.settings !== 'object') return false;
+    if (r.sampleMode !== undefined && typeof r.sampleMode !== 'boolean') return false;
     for (var i = 0; i < r.debts.length; i++) {
       var d = r.debts[i];
       if (!d || typeof d.id !== 'string' || typeof d.name !== 'string') return false;
@@ -235,6 +270,14 @@
     $('dash-paid-line').textContent = original > 0
       ? 'You have paid off ' + fmt(paid) + ' of ' + fmt(original) + ' so far.'
       : '';
+    var sub = Payoff.subtotalsByKind(live);
+    var kindsEl = $('dash-kinds');
+    if (kindsEl) {
+      kindsEl.hidden = !sub.both;
+      kindsEl.textContent = sub.both
+        ? 'Personal: ' + fmt(sub.personalCents) + ' · Business: ' + fmt(sub.businessCents)
+        : '';
+    }
   }
 
   /* ---------------- backup status ----------------
@@ -280,7 +323,8 @@
     $('debt-list').innerHTML = active.map(function (d) {
       var cls = d.apr >= 20 ? 'hot' : (d.apr <= 5 ? 'cold' : '');
       var meta = fmtApr(d.apr) + ' APR · ' + fmt(d.minCents) + '/mo minimum' +
-        (d.dueDay ? ' · due day ' + d.dueDay : '');
+        (d.dueDay ? ' · due day ' + d.dueDay : '') +
+        (d.kind ? ' · ' + (d.kind === 'business' ? 'Business' : 'Personal') : '');
       return '<div class="debt-row ' + cls + '">' +
         '<div class="debt-main"><div class="debt-name">' + esc(d.name) + '</div>' +
         '<div class="debt-meta">' + meta + '</div></div>' +
@@ -481,8 +525,10 @@
     var debtRows = active.map(function (d) {
       return '<tr><td>' + esc(d.name) + '</td><td>' + fmt(d.balanceCents) + '</td><td>' +
         fmtApr(d.apr) + '</td><td>' + fmt(d.minCents) + '</td><td>' +
-        (d.dueDay || '—') + '</td></tr>';
+        (d.dueDay || '—') + '</td><td>' +
+        (d.kind ? (d.kind === 'business' ? 'Business' : 'Personal') : '—') + '</td></tr>';
     }).join('');
+    var psub = Payoff.subtotalsByKind(active);
     var orderRows = '';
     if (chosen.paidOff) {
       var rows = liveDebts().map(function (d) {
@@ -508,15 +554,66 @@
       '<div><span>Monthly payment</span><strong>' + fmt(mins + s.extraCents) + '</strong></div>' +
       '<div><span>Total debt</span><strong>' + fmt(total) + '</strong></div>' +
       '</div>' +
-      '<h2>Debts</h2><table><thead><tr><th>Name</th><th>Balance</th><th>APR</th><th>Minimum</th><th>Due day</th></tr></thead>' +
+      '<h2>Debts</h2><table><thead><tr><th>Name</th><th>Balance</th><th>APR</th><th>Minimum</th><th>Due day</th><th>Type</th></tr></thead>' +
       '<tbody>' + debtRows + '</tbody></table>' +
+      (psub.both ? '<p>Personal: ' + fmt(psub.personalCents) + ' · Business: ' + fmt(psub.businessCents) + '</p>' : '') +
       (orderRows ? '<h2>Payoff order</h2><table><thead><tr><th>#</th><th>Debt</th><th>Paid off</th><th>Interest</th></tr></thead><tbody>' + orderRows + '</tbody></table>' : '') +
       '<h2>Method comparison</h2><table><thead><tr><th>Method</th><th>Months</th><th>Debt-free</th><th>Interest</th></tr></thead><tbody>' +
       '<tr><td>Avalanche</td><td>' + (sims.avalanche.paidOff ? sims.avalanche.months : '—') + '</td><td>' + dateOf(sims.avalanche) + '</td><td>' + (sims.avalanche.paidOff ? fmt(sims.avalanche.totalInterestCents) : '—') + '</td></tr>' +
       '<tr><td>Snowball</td><td>' + (sims.snowball.paidOff ? sims.snowball.months : '—') + '</td><td>' + dateOf(sims.snowball) + '</td><td>' + (sims.snowball.paidOff ? fmt(sims.snowball.totalInterestCents) : '—') + '</td></tr>' +
       '</tbody></table>' +
-      '<p class="ps-note">Estimates from the balances, APRs, and payments entered, using a month-by-month schedule (interest at APR/12, minimums on every debt, extra payment and freed minimums applied to the target debt). A planning tool, not financial advice.</p>';
+      '<p class="ps-note">Estimates from the balances, APRs, and payments entered, using a month-by-month schedule (interest at APR/12, minimums on every debt, extra payment and freed minimums applied to the target debt). A planning tool, not financial advice.</p>' +
+      (isUnlocked() ? '' : '<p class="ps-note ps-trial">Free trial — unlock the full version for the clean plan sheet, unlimited debts, backups, and calendar reminders.</p>');
   }
+
+  /* ---------------- unlock UI ---------------- */
+  function renderUnlock() {
+    var un = isUnlocked();
+    var locked = $('unlock-locked');
+    var done = $('unlock-done');
+    if (locked) locked.hidden = un;
+    if (done) done.hidden = !un;
+  }
+
+  function showNote(id, msg) {
+    var n = $(id);
+    if (n) { n.hidden = false; n.textContent = msg; }
+  }
+
+  /* A locked full-version feature was attempted: explain inline,
+     toast, and bring the unlock form into view — never just break. */
+  function lockedAction(what) {
+    showNote('lock-note', what + ' is included in the full version — unlock below to turn it on.');
+    toast(what + ' is included in the full version.');
+    var area = $('unlock-area');
+    if (area) area.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  $('unlock-btn').addEventListener('click', function () {
+    var msg = $('unlock-msg');
+    var code = normalizeCode($('unlock-code').value);
+    if (!code) {
+      msg.textContent = 'Enter your unlock code first.';
+      msg.className = 'unlock-msg err';
+      return;
+    }
+    sha256Hex(code).then(function (hex) {
+      if (hex === null) {
+        msg.textContent = 'Unlocking needs a secure connection — open the planner from its web address (https) and try again.';
+        msg.className = 'unlock-msg err';
+        return;
+      }
+      if (hex === UNLOCK_HASH) {
+        try { localStorage.setItem(UNLOCK_KEY, hex); } catch (e) { /* storage blocked: unlock lasts for this view only */ }
+        msg.textContent = '';
+        render();
+        toast('Full version unlocked — thank you!');
+      } else {
+        msg.textContent = 'That code doesn\u2019t match. Check the unlock page in your download and try again.';
+        msg.className = 'unlock-msg err';
+      }
+    });
+  });
 
   /* ---------------- render all ---------------- */
   function render() {
@@ -527,12 +624,14 @@
     renderPlan(sims);
     renderCheckin(sims);
     buildPrintSheet(sims);
+    renderUnlock();
   }
 
   /* ---------------- debt form ---------------- */
   var form = $('debt-form');
   function resetForm() {
     form.reset();
+    $('form-note').hidden = true;
     $('f-id').value = '';
     $('debt-form-title').textContent = 'Add a debt';
     $('debt-submit').textContent = 'Add debt';
@@ -546,6 +645,8 @@
     var min = toCents($('f-min').value);
     var due = parseInt($('f-due').value, 10);
     var orig = toCents($('f-original').value);
+    var kindVal = $('f-kind').value;
+    var kind = (kindVal === 'personal' || kindVal === 'business') ? kindVal : null;
     if (!name || bal === null || !isFinite(apr) || apr < 0 || min === null) {
       toast('Please fill in name, balance, APR, and minimum payment.');
       return;
@@ -556,16 +657,30 @@
         if (d.id === id) {
           d.name = name; d.balanceCents = bal; d.apr = apr; d.minCents = min;
           d.dueDay = (due >= 1 && due <= 31) ? due : null;
+          d.kind = kind;
           if (orig !== null) d.originalCents = orig;
           if (bal > 0) d.archived = false;
         }
       });
       toast('Debt updated.');
     } else {
+      /* Trial debt limit. Sample mode suspends it (the sample is the
+         demo — it loads and works in full). Adding your OWN debt while
+         exploring the sample ends sample mode: everything on screen
+         becomes your plan, and from then on the trial limit applies to
+         further adds. Existing debts are never removed or blocked —
+         the limit only stops ADDING past the trial count. */
+      if (!isUnlocked() && !record.sampleMode && activeDebts().length >= TRIAL_DEBT_LIMIT) {
+        showNote('form-note', 'The free trial covers up to ' + TRIAL_DEBT_LIMIT +
+          ' of your own debts. Unlock the full version (Backup & Reset, below) for unlimited debts.');
+        toast('Trial limit: ' + TRIAL_DEBT_LIMIT + ' debts — unlock for unlimited.');
+        return;
+      }
+      if (record.sampleMode) record.sampleMode = false;
       record.debts.push({
         id: uid(), name: name, balanceCents: bal, apr: apr, minCents: min,
         dueDay: (due >= 1 && due <= 31) ? due : null,
-        originalCents: orig !== null ? orig : bal, archived: false
+        originalCents: orig !== null ? orig : bal, kind: kind, archived: false
       });
       toast('Debt added.');
     }
@@ -593,6 +708,7 @@
           $('f-apr').value = d.apr;
           $('f-min').value = (d.minCents / 100).toFixed(2);
           $('f-due').value = d.dueDay || '';
+          $('f-kind').value = d.kind || '';
           $('f-original').value = (d.originalCents / 100).toFixed(2);
           $('debt-form-title').textContent = 'Edit debt';
           $('debt-submit').textContent = 'Save changes';
@@ -662,8 +778,10 @@
     record.checkins.push({ month: month, totalCents: total, note: $('ci-note').value.trim(), balances: balances });
     $('ci-note').value = '';
     // Once per check-in month, offer a backup right after the check-in —
-    // dismissible, and it never reappears for that same month.
-    if (record.backupPromptMonth !== month) pendingBackupPrompt = month;
+    // dismissible, and it never reappears for that same month. Trial
+    // installs don't get the prompt: backup export is a full-version
+    // feature, so prompting for it would push a locked action.
+    if (isUnlocked() && record.backupPromptMonth !== month) pendingBackupPrompt = month;
     save(); render();
     toast('Check-in saved for ' + Payoff.monthLabel(month) + '.');
   });
@@ -695,6 +813,7 @@
   }
 
   function doExport() {
+    if (!isUnlocked()) { lockedAction('Backup export'); return; }
     // Stamp the backup time BEFORE building the envelope, so the file
     // itself and the stored record agree (byte-identical round trips).
     var now = new Date();
@@ -718,6 +837,7 @@
   $('ci-backup-export').addEventListener('click', doExport);
 
   $('btn-ics').addEventListener('click', function () {
+    if (!isUnlocked()) { lockedAction('Calendar reminders'); return; }
     var debts = activeDebts().map(function (d) {
       return { id: d.id, name: d.name, minCents: d.minCents, dueDay: d.dueDay };
     });
@@ -762,7 +882,7 @@
       return {
         id: uid() + name.replace(/\W/g, ''), name: name,
         balanceCents: bal, apr: apr, minCents: min, dueDay: due,
-        originalCents: orig, archived: false
+        originalCents: orig, kind: null, archived: false
       };
     }
     return {
@@ -783,7 +903,8 @@
       checkins: [],
       planBaseline: null,
       lastBackupAt: null,
-      backupPromptMonth: null
+      backupPromptMonth: null,
+      sampleMode: true
     };
   }
 

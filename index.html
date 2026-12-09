@@ -73,6 +73,7 @@
       </div>
       <div class="progress-track" aria-hidden="true"><div id="dash-bar" class="progress-fill"></div></div>
       <p id="dash-paid-line" class="muted"></p>
+      <p id="dash-kinds" class="dash-kinds" hidden></p>
       <p id="dash-backup-line" class="backup-line"></p>
     </div>
   </section>
@@ -104,10 +105,18 @@
         <label>Due day of month
           <input id="f-due" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="15">
         </label>
+        <label>Type (optional)
+          <select id="f-kind">
+            <option value="">Not specified</option>
+            <option value="personal">Personal</option>
+            <option value="business">Business</option>
+          </select>
+        </label>
         <label>Original balance ($, optional)
           <input id="f-original" type="number" min="0" step="0.01" inputmode="decimal" placeholder="What you started with">
         </label>
       </div>
+      <p id="form-note" class="lock-note" hidden></p>
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" id="debt-submit">Add debt</button>
         <button type="button" class="btn btn-ghost" id="debt-cancel" hidden>Cancel edit</button>
@@ -228,6 +237,7 @@
       </div>
       <button type="button" class="btn btn-primary" id="btn-export-2">Export backup</button>
     </div>
+    <p id="lock-note" class="lock-note" hidden></p>
     <p class="muted">Backup files are not encrypted — keep them somewhere private. Anyone with the file can read your plan.</p>
     <p>Everything lives only in this browser, on this device. Browser storage can be cleared by your browser or device at any time — without a backup file, your plan would be gone. Export a backup before switching phones or browsers, and import it there to pick up exactly where you left off.</p>
     <div class="data-actions">
@@ -241,6 +251,22 @@
     <p class="muted">The calendar button downloads an .ics file with a monthly check-in reminder and a reminder on each debt&rsquo;s due day — open it with any calendar app. No account, no service, nothing is sent anywhere.</p>
     <p class="muted">Reminder titles include debt names — if your calendar syncs or is shared, others could see them.</p>
     <p class="muted">This planner is a planning tool, not financial advice. Figures are estimates from the balances and APRs you enter.</p>
+
+    <div id="unlock-area" class="unlock-area">
+      <h3 class="subhead">Full version &amp; unlock</h3>
+      <div id="unlock-locked">
+        <p id="trial-summary">You are using the <strong>free trial</strong>: the full forecast, both payoff methods side by side, and the monthly check-in — for up to 3 of your own debts. The full version adds <strong>unlimited debts, backup export &amp; import, calendar reminders, and the clean print sheet</strong> (no trial line).</p>
+        <div class="unlock-row">
+          <label>Unlock code
+            <input id="unlock-code" type="text" placeholder="TUCKORY-____-____" autocomplete="off" spellcheck="false">
+          </label>
+          <button type="button" class="btn btn-primary" id="unlock-btn">Unlock</button>
+        </div>
+        <p id="unlock-msg" class="unlock-msg" role="status" aria-live="polite"></p>
+        <p class="muted">Bought the full version on Gumroad? Your code is on the unlock page inside your download — enter it once per device.</p>
+      </div>
+      <p id="unlock-done" class="unlock-done" hidden><strong>Full version unlocked — thank you!</strong> Unlimited debts, backups, calendar reminders, and the clean print sheet are all on for this device.</p>
+    </div>
   </section>
 </main>
 

@@ -208,10 +208,11 @@
   /* -------- calendar (.ics) export --------
      Pure client-side: builds a VCALENDAR string with one recurring
      monthly check-in reminder (on the 1st of each month, starting in
-     the plan start month) plus one recurring monthly reminder per
-     debt that has a due day (on that day of month; months that lack
-     the day are skipped by the recurrence, matching how calendar
-     apps treat monthly events anchored to e.g. the 31st). */
+     the plan start month) plus explicit monthly reminders per debt
+     that has a due day — 24 explicit VEVENTs, each clamped to its
+     month's last day (see dueDates / DEBT-V3-ICS-01). Every event
+     carries a VALARM one day before (TRIGGER:-P1D) so the reminder
+     fires ahead of the day, not only on it. */
   function icsEscape(s) {
     return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;')
       .replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
@@ -245,39 +246,89 @@
     return '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
+  /* The 24 monthly due dates for a debt, starting in startMonth.
+     Each date is CLAMPED to the last day of its month (due 31 ->
+     Feb 28, or Feb 29 in a leap year; due 30 -> Feb 28/29; due 29 ->
+     Feb 28 in non-leap years). Defect DEBT-V3-ICS-01: v3 anchored a
+     bare RRULE:FREQ=MONTHLY on the due day, so for a day-31 debt the
+     recurrence expanded to Dec 31, Jan 31, Mar 31, May 31... — months
+     without a 31st VANISHED. A valid start date is not a monthly
+     recurrence; explicit clamped dates are. */
+  var DUE_EVENT_MONTHS = 24;
+  function dueDates(startMonth, dueDay) {
+    var p = startMonth.split('-');
+    var y = parseInt(p[0], 10), m = parseInt(p[1], 10);
+    var out = [];
+    for (var i = 0; i < DUE_EVENT_MONTHS; i++) {
+      var idx = (y * 12 + (m - 1)) + i;
+      var yy = Math.floor(idx / 12), mm = (idx % 12) + 1;
+      var day = Math.min(dueDay, daysInMonth(yy, mm));
+      out.push('' + yy + pad2(mm) + pad2(day));
+    }
+    return out;
+  }
+
   /* opts: { debts: [{id, name, minCents, dueDay}], startMonth, now (Date) }
-     Returns the .ics file contents (CRLF line endings). */
+     Returns the .ics file contents (CRLF line endings).
+     The monthly check-in (day 1 — valid in every month) keeps its
+     RRULE. Due-day reminders are DUE_EVENT_MONTHS explicit VEVENTs
+     per debt, one per month, clamped as above, no RRULE. */
   function buildIcs(opts) {
     opts = opts || {};
     var startMonth = /^\d{4}-\d{2}$/.test(opts.startMonth || '') ? opts.startMonth : '2027-01';
     var stamp = icsStamp(opts.now || new Date());
     var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Debt Payoff Planner//Reminders//EN',
                  'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
-    function event(uid, dtstart, summary, description) {
+    function event(uid, dtstart, summary, description, rrule) {
       lines.push('BEGIN:VEVENT');
       lines.push('UID:' + uid);
       lines.push('DTSTAMP:' + stamp);
       lines.push('DTSTART;VALUE=DATE:' + dtstart);
-      lines.push('RRULE:FREQ=MONTHLY');
+      if (rrule) lines.push('RRULE:FREQ=MONTHLY');
       lines.push('SUMMARY:' + icsEscape(summary));
       if (description) lines.push('DESCRIPTION:' + icsEscape(description));
+      // Advance warning: every event also alarms one day BEFORE the
+      // day itself, so a due date can't slip past unnoticed until the
+      // morning it lands (buyer-panel fix).
+      lines.push('BEGIN:VALARM');
+      lines.push('ACTION:DISPLAY');
+      lines.push('TRIGGER:-P1D');
+      lines.push('DESCRIPTION:' + icsEscape('Tomorrow: ' + summary));
+      lines.push('END:VALARM');
       lines.push('END:VEVENT');
     }
     event('checkin@debt-payoff-planner', startMonth.replace('-', '') + '01',
       'Monthly debt check-in',
-      'Update your balances in the Debt Payoff Planner and see whether you are ahead of plan.');
+      'Update your balances in the Debt Payoff Planner and see whether you are ahead of plan.',
+      true);
     (opts.debts || []).forEach(function (d) {
       if (!d || !(d.dueDay >= 1 && d.dueDay <= 31)) return;
-      var first = firstDueDate(startMonth, d.dueDay | 0);
-      if (!first) return;
-      event('due-' + String(d.id) + '@debt-payoff-planner', first,
-        'Due: ' + d.name + ' — minimum ' + money(d.minCents || 0),
-        'Payment due for ' + d.name + ' (from your Debt Payoff Planner plan).');
+      var summary = 'Due: ' + d.name + ' — minimum ' + money(d.minCents || 0);
+      var description = 'Payment due for ' + d.name + ' (from your Debt Payoff Planner plan).';
+      dueDates(startMonth, d.dueDay | 0).forEach(function (dtstart) {
+        event('due-' + String(d.id) + '-' + dtstart + '@debt-payoff-planner',
+          dtstart, summary, description, false);
+      });
     });
     lines.push('END:VCALENDAR');
     var folded = [];
     lines.forEach(function (l) { folded = folded.concat(icsFold(l)); });
     return folded.join('\r\n') + '\r\n';
+  }
+
+  /* Balance subtotals by the optional Personal/Business label.
+     Only debts with money still owing count. `both` is true when at
+     least one live debt of each kind exists — the dashboard and print
+     sheet only show the split then. */
+  function subtotalsByKind(debts) {
+    var out = { personalCents: 0, businessCents: 0, personalCount: 0, businessCount: 0, both: false };
+    (debts || []).forEach(function (d) {
+      if (!d || !(d.balanceCents > 0)) return;
+      if (d.kind === 'personal') { out.personalCents += d.balanceCents; out.personalCount++; }
+      else if (d.kind === 'business') { out.businessCents += d.balanceCents; out.businessCount++; }
+    });
+    out.both = out.personalCount > 0 && out.businessCount > 0;
+    return out;
   }
 
   function weightedApr(debts) {
@@ -312,6 +363,8 @@
     clearedByMonth: clearedByMonth,
     momentum: momentum,
     buildIcs: buildIcs,
+    dueDates: dueDates,
+    subtotalsByKind: subtotalsByKind,
     firstDueDate: firstDueDate,
     weightedApr: weightedApr,
     addMonths: addMonths,
